@@ -65,6 +65,7 @@ var agentDisplayOrder = map[string]int{
 	"crush":    4,
 	"zeroclaw": 5,
 	"kimi":     6,
+	"agy":      7,
 }
 
 func sortAgentNames(names []string) {

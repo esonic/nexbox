@@ -290,7 +290,7 @@ func TestKimiForkPreflight(t *testing.T) {
 
 func TestKimiMCPServersIncludeNexBoxChromeAndExtras(t *testing.T) {
 	a := &KimiAgent{MCPServerURL: "http://127.0.0.1:1/mcp"}
-	servers := a.mcpServers(Request{
+	servers := acpMCPServers(Request{
 		ConversationID: "c1",
 		Features:       []string{"chrome_devtools"},
 		ChromeMCPURL:   "http://127.0.0.1:2/mcp",
@@ -298,7 +298,7 @@ func TestKimiMCPServersIncludeNexBoxChromeAndExtras(t *testing.T) {
 			{Key: "gh", Type: "http", URL: "https://example.test/mcp", Headers: map[string]string{"B": "2", "A": "1"}, AppendSessionURL: true},
 			{Key: "fs", Type: "stdio", Cmd: "mcp-fs", Args: []string{"--root", "/"}, Env: map[string]string{"K": "V"}},
 		},
-	})
+	}, a.MCPServerURL)
 	data, _ := json.Marshal(servers)
 	want := `[{"headers":[],"name":"nexbox","type":"http","url":"http://127.0.0.1:1/mcp?session=c1"},` +
 		`{"headers":[],"name":"chrome","type":"http","url":"http://127.0.0.1:2/mcp"},` +

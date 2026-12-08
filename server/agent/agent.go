@@ -106,16 +106,17 @@ type Request struct {
 	// lets the CLI use its own default. Each agent drops the value if the
 	// active model doesn't advertise it (see validateEffort).
 	Effort             string
-	StaticContext      string           // Fixed context (project info, guidelines) - only for new sessions
-	DynamicContext     string           // Variable context (session refs) - every message
-	Message            string           // The user's message
-	Images             []string         // Absolute file paths to images for vision analysis
-	Features           []string         // Active features for this session, e.g. ["chrome_devtools"]
-	ChromeMCPURL       string           // Per-request Chrome DevTools MCP URL (set by chat.go when E2E is active)
-	ChromeMCPToolNames []string         // Per-request Chrome MCP tool names
-	ExtraMCPServers    []MCPServerEntry // Extra MCP servers from installed marketplace packages
-	PluginDirs         []string         // Extra plugin directories (--plugin-dir) from installed marketplace plugins
-	UserInputHandler   UserInputHandler // Optional: handle interactive tool calls (e.g., AskUserQuestion)
+	StaticContext      string            // Fixed context (project info, guidelines) - only for new sessions
+	DynamicContext     string            // Variable context (session refs) - every message
+	Message            string            // The user's message
+	Images             []string          // Absolute file paths to images for vision analysis
+	Features           []string          // Active features for this session, e.g. ["chrome_devtools"]
+	ChromeMCPURL       string            // Per-request Chrome DevTools MCP URL (set by chat.go when E2E is active)
+	ChromeMCPToolNames []string          // Per-request Chrome MCP tool names
+	ExtraMCPServers    []MCPServerEntry  // Extra MCP servers from installed marketplace packages
+	PluginDirs         []string          // Extra plugin directories (--plugin-dir) from installed marketplace plugins
+	SkillDirs          map[string]string // Marketplace skill name to directory, resolved for this project
+	UserInputHandler   UserInputHandler  // Optional: handle interactive tool calls (e.g., AskUserQuestion)
 
 	// RegisterInterject, when set, is invoked by capable backends during an
 	// active turn.

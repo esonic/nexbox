@@ -17,6 +17,7 @@ interface Question {
   prompt: string;
   options: QuestionOption[];
   allow_multiple?: boolean;
+  allowOther?: boolean;
 }
 
 export interface QuestionAnswer {
@@ -152,7 +153,7 @@ export function QuestionCard({ title, questions, onSubmit, onSkip, disabled }: Q
 
       {/* Current question */}
       <div className="px-4 py-3">
-        <p className="text-sm font-medium mb-3">
+        <p className="text-sm font-medium mb-3 whitespace-pre-wrap break-words">
           <span className="text-muted-foreground mr-1.5">{currentIndex + 1}.</span>
           {currentQuestion.prompt}
           {isMulti && <span className="text-muted-foreground font-normal ml-1"> (Multi-select)</span>}
@@ -191,7 +192,7 @@ export function QuestionCard({ title, questions, onSubmit, onSkip, disabled }: Q
           })}
 
           {/* "Other" — free-text answer outside the offered options */}
-          {(() => {
+          {currentQuestion.allowOther !== false && (() => {
             const isSelected = currentSelection.has(OTHER_OPTION_ID);
             const letter = OPTION_LETTERS[currentQuestion.options.length] || "#";
             return (

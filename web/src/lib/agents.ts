@@ -7,6 +7,7 @@ export const AGENT_LABELS: Record<string, string> = {
   crush: "Crush",
   pi: "Pi",
   kimi: "Kimi Code",
+  agy: "Antigravity",
 };
 
 export function agentLabel(agent: string): string {

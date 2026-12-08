@@ -482,6 +482,7 @@ func (s *Server) dispatchUserMessage(sessionID, message string, parts []MessageP
 			s.Hub.Emit(sessionID, ChatEvent{Type: "system", Content: summary})
 		}
 		pluginDirs := s.resolveInstalledPluginDirs(session.ProjectID)
+		skillDirs := s.resolveInstalledSkillDirs(session.ProjectID)
 		// toolIDToName maps tool_id → tool_name for EventToolStart events so that
 		// EventToolResult (which carries only tool_id) can look up the name.
 		toolIDToName := make(map[string]string)
@@ -952,6 +953,7 @@ func (s *Server) dispatchUserMessage(sessionID, message string, parts []MessageP
 					ChromeMCPToolNames: chromeMCPToolNames,
 					ExtraMCPServers:    extraMCPs,
 					PluginDirs:         pluginDirs,
+					SkillDirs:          skillDirs,
 					UserInputHandler:   agent.UserInputHandler(userInputHandler),
 					Fork:               forkContext,
 					RegisterInterject:  registerInterject,
@@ -1001,6 +1003,7 @@ func (s *Server) dispatchUserMessage(sessionID, message string, parts []MessageP
 					ChromeMCPToolNames: chromeMCPToolNames,
 					ExtraMCPServers:    extraMCPs,
 					PluginDirs:         pluginDirs,
+					SkillDirs:          skillDirs,
 					UserInputHandler:   agent.UserInputHandler(userInputHandler),
 					RegisterInterject:  registerInterject,
 				},

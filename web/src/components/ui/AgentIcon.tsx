@@ -62,6 +62,7 @@ export function AgentIcon({ agent, className, streaming }: AgentIconProps) {
     case "zeroclaw":
     case "crush":
     case "pi":
+    case "agy":
       return <Bot className={size} style={streaming ? breatheStyle : undefined} />;
 
     default:

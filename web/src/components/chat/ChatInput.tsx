@@ -256,6 +256,7 @@ interface ParsedUserQuestion {
   question: string; // full question text (used as answer key)
   header: string;   // short label for display
   multiSelect: boolean;
+  allowOther?: boolean;
   options: { label: string; description?: string }[];
 }
 
@@ -269,6 +270,7 @@ function parseUserInputQuestions(input: string): ParsedUserQuestion[] | null {
       question: (q.question as string) || (q.header as string) || "",
       header: (q.header as string) || (q.prompt as string) || "",
       multiSelect: (q.multiSelect as boolean) ?? (q.allow_multiple as boolean) ?? false,
+      allowOther: q.allowOther === false ? false : undefined,
       options: Array.isArray(q.options)
         ? (q.options as Record<string, unknown>[]).map((o) => ({
             label: (o.label as string) || "",
@@ -283,7 +285,7 @@ function parseUserInputQuestions(input: string): ParsedUserQuestion[] | null {
 
 interface ConvertedQuestionData {
   title?: string;
-  questions: { id: string; prompt: string; options: { id: string; label: string }[]; allow_multiple?: boolean }[];
+  questions: { id: string; prompt: string; options: { id: string; label: string }[]; allow_multiple?: boolean; allowOther?: boolean }[];
   optionLabelMap: Record<string, string>;
   questionTextMap: Record<string, string>;
 }
@@ -316,6 +318,7 @@ function convertToQuestionCardFormat(input: string): ConvertedQuestionData | nul
         };
       }),
       allow_multiple: q.multiSelect || undefined,
+      allowOther: q.allowOther,
     };
   });
 
@@ -347,20 +350,20 @@ function UserInputPanel({
           title={questionCardData.title}
           questions={questionCardData.questions}
           onSubmit={(answers: QuestionAnswer[]) => {
-            const answersMap: Record<string, string> = {};
+            const answersMap: Record<string, string> = Object.create(null);
+            const selections: Record<string, string[]> = Object.create(null);
             for (const ans of answers) {
               const questionText = questionCardData.questionTextMap[ans.question_id];
               if (!questionText) continue;
-              const selectedLabels = ans.selected_options
-                .map((optId) =>
-                  optId === OTHER_OPTION_ID
-                    ? (ans.custom_text || "Other")
-                    : (questionCardData.optionLabelMap[optId] || optId)
-                )
-                .join(", ");
-              answersMap[questionText] = selectedLabels;
+              const selectedLabels = ans.selected_options.map((optId) =>
+                optId === OTHER_OPTION_ID
+                  ? (ans.custom_text || "Other")
+                  : (questionCardData.optionLabelMap[optId] || optId)
+              );
+              answersMap[questionText] = selectedLabels.join(", ");
+              selections[questionText] = selectedLabels;
             }
-            onSubmit(JSON.stringify({ answers: answersMap }));
+            onSubmit(JSON.stringify({ answers: answersMap, selections }));
           }}
           onSkip={onSkip}
         />

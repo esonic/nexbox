@@ -2,13 +2,10 @@ package agent
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"mime"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -293,7 +290,7 @@ func (a *KimiAgent) SendMessage(ctx context.Context, req Request, cb EventCallba
 
 	// MCP servers are ephemeral per-session overlays in Kimi: they must be
 	// supplied every time a process materializes the session.
-	mcpServers := a.mcpServers(req)
+	mcpServers := acpMCPServers(req, a.MCPServerURL)
 	var session kimiSessionResult
 	switch {
 	case req.Fork != nil:
@@ -381,7 +378,7 @@ func (a *KimiAgent) SendMessage(ctx context.Context, req Request, cb EventCallba
 	turn.setModel(model)
 	cb(StreamEvent{Type: EventSessionInfo, Metadata: map[string]interface{}{"model": model, "cwd": req.WorkDir, "version": initialize.AgentInfo.Version}})
 
-	prompt, err := kimiPromptBlocks(req, req.SessionID == "" && req.Fork == nil)
+	prompt, err := acpPromptBlocks(req, req.SessionID == "" && req.Fork == nil)
 	if err != nil {
 		return result, err
 	}
@@ -533,66 +530,6 @@ func kimiRPCError(err error, stderr string) error {
 		return fmt.Errorf("kimi is not authenticated; run `kimi login` or configure a provider: %w", err)
 	}
 	return withACPStderr(err, stderr)
-}
-
-// kimiPromptBlocks builds the ACP prompt. Image paths stay in the text (the
-// model can re-read them with its file tools) and are also attached as image
-// blocks for direct vision input.
-func kimiPromptBlocks(req Request, isNewSession bool) ([]interface{}, error) {
-	text := BuildPrompt(req.StaticContext, req.DynamicContext, req.Message, isNewSession, req.Images)
-	blocks := []interface{}{map[string]interface{}{"type": "text", "text": text}}
-	for _, imagePath := range req.Images {
-		data, err := os.ReadFile(imagePath)
-		if err != nil {
-			return nil, fmt.Errorf("read attached image %s: %w", imagePath, err)
-		}
-		mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(imagePath)))
-		if mimeType == "" {
-			mimeType = http.DetectContentType(data)
-		}
-		blocks = append(blocks, map[string]interface{}{"type": "image", "mimeType": mimeType, "data": base64.StdEncoding.EncodeToString(data)})
-	}
-	return blocks, nil
-}
-
-func (a *KimiAgent) mcpServers(req Request) []interface{} {
-	servers := []interface{}{}
-	http := func(name, url string, headers map[string]string) {
-		servers = append(servers, map[string]interface{}{"type": "http", "name": name, "url": url, "headers": kimiNamedPairs(headers)})
-	}
-	if a.MCPServerURL != "" {
-		http("nexbox", withPiMCPSession(a.MCPServerURL, req.ConversationID), nil)
-	}
-	if hasFeature(req.Features, "chrome_devtools") && req.ChromeMCPURL != "" {
-		http("chrome", req.ChromeMCPURL, nil)
-	}
-	for _, mcp := range req.ExtraMCPServers {
-		switch {
-		case mcp.Type == "http" && mcp.URL != "":
-			serverURL := mcp.URL
-			if mcp.AppendSessionURL {
-				serverURL = withPiMCPSession(serverURL, req.ConversationID)
-			}
-			http(mcp.Key, serverURL, mcp.Headers)
-		case mcp.Type == "stdio" && mcp.Cmd != "":
-			servers = append(servers, map[string]interface{}{"name": mcp.Key, "command": mcp.Cmd, "args": append([]string{}, mcp.Args...), "env": kimiNamedPairs(mcp.Env)})
-		}
-	}
-	return servers
-}
-
-// kimiNamedPairs converts a map to ACP's ordered {name, value} list.
-func kimiNamedPairs(values map[string]string) []map[string]string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	pairs := make([]map[string]string, 0, len(keys))
-	for _, key := range keys {
-		pairs = append(pairs, map[string]string{"name": key, "value": values[key]})
-	}
-	return pairs
 }
 
 // kimiTurn holds the per-turn mapping state. ACP notifications and server

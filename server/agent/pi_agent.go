@@ -511,7 +511,7 @@ func (a *PiAgent) SendMessage(ctx context.Context, req Request, cb EventCallback
 func (a *PiAgent) mcpServers(req Request) []piMCPServerSpec {
 	servers := make([]piMCPServerSpec, 0, 1+len(req.ExtraMCPServers))
 	if a.MCPServerURL != "" {
-		servers = append(servers, piMCPServerSpec{Key: "nexbox", URL: withPiMCPSession(a.MCPServerURL, req.ConversationID)})
+		servers = append(servers, piMCPServerSpec{Key: "nexbox", URL: withMCPSession(a.MCPServerURL, req.ConversationID)})
 	}
 	for _, mcp := range req.ExtraMCPServers {
 		if mcp.Type != "http" || mcp.URL == "" {
@@ -519,7 +519,7 @@ func (a *PiAgent) mcpServers(req Request) []piMCPServerSpec {
 		}
 		serverURL := mcp.URL
 		if mcp.AppendSessionURL {
-			serverURL = withPiMCPSession(serverURL, req.ConversationID)
+			serverURL = withMCPSession(serverURL, req.ConversationID)
 		}
 		servers = append(servers, piMCPServerSpec{Key: mcp.Key, URL: serverURL, Headers: mcp.Headers})
 	}
@@ -528,7 +528,7 @@ func (a *PiAgent) mcpServers(req Request) []piMCPServerSpec {
 
 func isDir(path string) bool { info, err := os.Stat(path); return err == nil && info.IsDir() }
 
-func withPiMCPSession(raw, session string) string {
+func withMCPSession(raw, session string) string {
 	if session == "" {
 		return raw
 	}

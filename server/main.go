@@ -206,6 +206,14 @@ func main() {
 	piAgent.MCPServerURL = mcpServer.URL()
 	allAgents["pi"] = piAgent
 
+	antigravityAgent := agent.NewAntigravityAgent()
+	antigravityAgent.MCPServerURL = mcpServer.URL()
+	if agentCLIAvailable(antigravityAgent.CLIPath) {
+		allAgents["agy"] = antigravityAgent
+	} else {
+		log.Printf("  Antigravity CLI %q not found; skipping agent", antigravityAgent.CLIPath)
+	}
+
 	// ZeroClaw owns its provider/model configuration (including OpenRouter).
 	// Nexbox connects only to its ACP v1 stdio surface and inherits the server
 	// process environment, so no provider credentials are stored here. Only

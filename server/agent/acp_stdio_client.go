@@ -162,6 +162,10 @@ func (c *acpStdioClient) start(workDir string) error {
 }
 
 func (c *acpStdioClient) request(ctx context.Context, method string, params, out interface{}) error {
+	return c.requestWithSent(ctx, method, params, out, nil)
+}
+
+func (c *acpStdioClient) requestWithSent(ctx context.Context, method string, params, out interface{}, sent chan<- struct{}) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -173,6 +177,11 @@ func (c *acpStdioClient) request(ctx context.Context, method string, params, out
 	c.pendingMu.Lock()
 	c.pending[idKey] = responseCh
 	c.pendingMu.Unlock()
+	defer func() {
+		c.pendingMu.Lock()
+		delete(c.pending, idKey)
+		c.pendingMu.Unlock()
+	}()
 
 	message := map[string]interface{}{
 		"jsonrpc": "2.0",
@@ -183,47 +192,47 @@ func (c *acpStdioClient) request(ctx context.Context, method string, params, out
 		message["params"] = params
 	}
 	if err := c.writeJSONLine(message); err != nil {
-		c.pendingMu.Lock()
-		delete(c.pending, idKey)
-		c.pendingMu.Unlock()
 		return fmt.Errorf("write ACP request %s: %w", method, err)
+	}
+	if sent != nil {
+		close(sent)
 	}
 	if c.verbose {
 		log.Printf("[acp] -> request method=%s id=%s", method, idKey)
 	}
 
+	var response acpResponse
 	select {
 	case <-ctx.Done():
-		c.pendingMu.Lock()
-		delete(c.pending, idKey)
-		c.pendingMu.Unlock()
 		return ctx.Err()
 	case <-c.readDone:
-		return fmt.Errorf("ACP connection closed while waiting for %s: %w", method, c.readErr)
-	case response, ok := <-responseCh:
-		if !ok {
+		// The peer can send a response and close stdout back to back.
+		select {
+		case response = <-responseCh:
+		default:
 			return fmt.Errorf("ACP connection closed while waiting for %s: %w", method, c.readErr)
 		}
-		if response.Error != nil {
-			return &acpRPCError{
-				Method:  method,
-				Code:    response.Error.Code,
-				Message: response.Error.Message,
-				Data:    response.Error.Data,
-			}
+	case response = <-responseCh:
+	}
+	if response.Error != nil {
+		return &acpRPCError{
+			Method:  method,
+			Code:    response.Error.Code,
+			Message: response.Error.Message,
+			Data:    response.Error.Data,
 		}
-		if out == nil {
-			return nil
-		}
-		result := response.Result
-		if len(result) == 0 {
-			result = json.RawMessage("null")
-		}
-		if err := json.Unmarshal(result, out); err != nil {
-			return fmt.Errorf("decode ACP %s response: %w", method, err)
-		}
+	}
+	if out == nil {
 		return nil
 	}
+	result := response.Result
+	if len(result) == 0 {
+		result = json.RawMessage("null")
+	}
+	if err := json.Unmarshal(result, out); err != nil {
+		return fmt.Errorf("decode ACP %s response: %w", method, err)
+	}
+	return nil
 }
 
 func (c *acpStdioClient) notify(method string, params interface{}) error {
@@ -243,12 +252,9 @@ func (c *acpStdioClient) notify(method string, params interface{}) error {
 func (c *acpStdioClient) close() error {
 	var closeErr error
 	c.closeOnce.Do(func() {
-		c.writeMu.Lock()
 		if c.stdin != nil {
 			_ = c.stdin.Close()
-			c.stdin = nil
 		}
-		c.writeMu.Unlock()
 
 		if c.cmd != nil {
 			waitCh := make(chan error, 1)
@@ -313,12 +319,6 @@ func (c *acpStdioClient) readLoop(reader io.Reader) {
 		c.readErr = io.EOF
 	}
 
-	c.pendingMu.Lock()
-	for key, responseCh := range c.pending {
-		delete(c.pending, key)
-		close(responseCh)
-	}
-	c.pendingMu.Unlock()
 	close(c.readDone)
 }
 

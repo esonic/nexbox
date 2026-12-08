@@ -198,6 +198,24 @@ func (s *Server) uninstallSkillScopes(name, projectID string, all bool) error {
 // Skill helpers
 // ---------------------------------------------------------------------------
 
+func (s *Server) resolveInstalledSkillDirs(projectID string) map[string]string {
+	if s.Store == nil {
+		return nil
+	}
+	entries, err := s.Store.ListInstalledSkills(projectID)
+	if err != nil {
+		log.Printf("[marketplace] failed to load installed skills: %v", err)
+		return nil
+	}
+	dirs := make(map[string]string, len(entries))
+	for _, skill := range entries {
+		if _, exists := dirs[skill.Name]; !exists || skill.ProjectID == projectID {
+			dirs[skill.Name] = skill.InstallPath
+		}
+	}
+	return dirs
+}
+
 func (s *Server) skillInstallDir(name, projectID string) (string, error) {
 	project, err := s.getProjectWithLocalPath(projectID)
 	if err != nil || project == nil {
