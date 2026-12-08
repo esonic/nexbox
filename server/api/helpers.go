@@ -46,32 +46,31 @@ func (s *Server) ListAvailableAgents(w http.ResponseWriter, r *http.Request) {
 		names = append(names, name)
 		capabilities[name] = backend.Capabilities()
 	}
-	sortAgentNames(names)
+	sortAgentNames(names, s.AgentOrder)
+	importAgents := make([]string, 0)
+	for _, name := range names {
+		if _, ok := s.Agents[name].(agent.SessionImporter); ok {
+			importAgents = append(importAgents, name)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"agents":       names,
-		"default":      s.getDefaultAgent(),
-		"capabilities": capabilities,
+		"agents":        names,
+		"default":       s.getDefaultAgent(),
+		"capabilities":  capabilities,
+		"import_agents": importAgents,
 	})
 }
 
-// agentDisplayOrder gives known agents a stable position in the dropdown.
-// Unknown agents sort after these, alphabetically. Without this the map-backed
-// listing reordered on every request (Go map iteration is randomized).
-var agentDisplayOrder = map[string]int{
-	"claude":   0,
-	"codex":    1,
-	"cursor":   2,
-	"pi":       3,
-	"crush":    4,
-	"zeroclaw": 5,
-	"kimi":     6,
-	"agy":      7,
-}
-
-func sortAgentNames(names []string) {
+// sortAgentNames puts registered backends in picker order and sorts any
+// additional backends alphabetically.
+func sortAgentNames(names, order []string) {
+	positions := make(map[string]int, len(order))
+	for i, name := range order {
+		positions[name] = i
+	}
 	sort.Slice(names, func(i, j int) bool {
-		oi, iok := agentDisplayOrder[names[i]]
-		oj, jok := agentDisplayOrder[names[j]]
+		oi, iok := positions[names[i]]
+		oj, jok := positions[names[j]]
 		if iok && jok {
 			return oi < oj
 		}

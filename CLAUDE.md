@@ -37,7 +37,8 @@ Agent CLIs and their configuration must be available on that machine.
 - web/src/components: chat, files, Git, terminal, projects, and shared UI.
 - web/src/hooks and stores: frontend state and interaction coordination.
 - server/api: HTTP/WebSocket handlers and session dispatch.
-- server/agent: Claude Code, Codex, Pi, Kimi Code, ZeroClaw, and Crush adapters.
+- server/agent: shared agent interfaces and separate packages for each CLI adapter.
+- server/agent/registry: registers available built-in adapters at startup.
 - server/store: SQLite schema, migrations, and data access.
 - server/gitrepo: repository discovery and scoped Git operations.
 - server/mcp: built-in MCP and per-session browser tools.

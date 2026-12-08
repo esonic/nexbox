@@ -49,14 +49,14 @@ func (s *Server) importedAgentSessionIDs() (map[string]bool, error) {
 // Paged newest-first: pass the last item's updated_at (as returned) as
 // `before` to fetch the next page.
 //
-// GET /api/sessions/importable?project_id=...&agent=claude|codex[&limit=20][&before=<updated_at>]
+// GET /api/sessions/importable?project_id=...&agent=<id>[&limit=20][&before=<updated_at>]
 func (s *Server) ListImportableSessions(w http.ResponseWriter, r *http.Request) {
 	user := s.requireAuthUser(w, r)
 	if user == nil {
 		return
 	}
-	importer := agent.SessionImporterFor(r.URL.Query().Get("agent"))
-	if importer == nil {
+	importer, ok := s.Agents[r.URL.Query().Get("agent")].(agent.SessionImporter)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "importing sessions is not supported for this agent")
 		return
 	}
@@ -118,13 +118,9 @@ func (s *Server) ImportSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
-	importer := agent.SessionImporterFor(req.Agent)
-	if importer == nil || req.AgentSessionID == "" {
+	importer, ok := s.Agents[req.Agent].(agent.SessionImporter)
+	if !ok || req.AgentSessionID == "" {
 		writeError(w, http.StatusBadRequest, "importing sessions is not supported for this agent")
-		return
-	}
-	if _, ok := s.Agents[req.Agent]; !ok {
-		writeError(w, http.StatusBadRequest, "unknown agent: "+req.Agent)
 		return
 	}
 	project, err := s.getProjectWithLocalPath(req.ProjectID)

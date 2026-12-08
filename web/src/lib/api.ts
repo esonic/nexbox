@@ -755,6 +755,7 @@ export const serverApi = {
     agents: string[];
     default: string;
     capabilities: Record<string, AgentCapabilities>;
+    import_agents: string[];
   }>("/available-agents"),
   availableModels: (agent: string) => request<{ agent: string; models: string[]; models_info?: ModelInfo[]; source: string }>(`/available-models?agent=${encodeURIComponent(agent)}`),
   setDefaultAgent: (agent: string) =>

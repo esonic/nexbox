@@ -8,6 +8,10 @@ import (
 	"testing"
 
 	"github.com/esonic/nexbox/agent"
+	"github.com/esonic/nexbox/agent/claude"
+	"github.com/esonic/nexbox/agent/codex"
+	"github.com/esonic/nexbox/agent/cursor"
+	"github.com/esonic/nexbox/agent/zeroclaw"
 	"github.com/esonic/nexbox/config"
 	"github.com/esonic/nexbox/store"
 )
@@ -42,9 +46,9 @@ func newAgentGateServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatalf("config.NewManager: %v", err)
 	}
-	claude := agent.NewClaudeAgent()
-	codex := agent.NewCodexAgent()
-	cursor := agent.NewCursorAgent()
+	claude := claude.NewClaudeAgent()
+	codex := codex.NewCodexAgent()
+	cursor := cursor.NewCursorAgent()
 	return &Server{
 		Store:  st,
 		Auth:   NewAuthenticator(),
@@ -112,7 +116,7 @@ func TestForkSession_RequiresCheckpoint(t *testing.T) {
 
 func TestForkSession_UsesCapabilityInsteadOfAgentName(t *testing.T) {
 	s := newAgentGateServer(t)
-	s.Agents["future-agent"] = agent.NewCodexAgent()
+	s.Agents["future-agent"] = codex.NewCodexAgent()
 	parent, err := s.Store.CreateSession(store.CreateSessionRequest{Name: "future", Agent: "future-agent"})
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -188,7 +192,7 @@ func TestListAvailableModels_UsesAgentCatalog(t *testing.T) {
 
 func TestUpdateSessionRejectsModelChangeForStartedNewSessionOnlyAgent(t *testing.T) {
 	s := newAgentGateServer(t)
-	s.Agents["zeroclaw"] = agent.NewZeroClawAgent()
+	s.Agents["zeroclaw"] = zeroclaw.NewZeroClawAgent()
 	model := "coder"
 	sess, err := s.Store.CreateSession(store.CreateSessionRequest{Name: "zero", Agent: "zeroclaw", Model: model})
 	if err != nil {
@@ -210,7 +214,7 @@ func TestUpdateSessionRejectsModelChangeForStartedNewSessionOnlyAgent(t *testing
 
 func TestUpdateSessionAllowsModelChangeForFreshNewSessionOnlyAgent(t *testing.T) {
 	s := newAgentGateServer(t)
-	s.Agents["zeroclaw"] = agent.NewZeroClawAgent()
+	s.Agents["zeroclaw"] = zeroclaw.NewZeroClawAgent()
 	sess, err := s.Store.CreateSession(store.CreateSessionRequest{Name: "zero", Agent: "zeroclaw", Model: "coder"})
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)

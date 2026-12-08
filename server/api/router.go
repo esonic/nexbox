@@ -23,6 +23,7 @@ type Server struct {
 	Agent             agent.Agent            // Default agent (from config)
 	AgentName         string                 // Default agent name
 	Agents            map[string]agent.Agent // All available agents by name
+	AgentOrder        []string               // Registered agents in picker order
 	SessionManager    *agent.SessionManager
 	MCPServerURL      string
 	Hub               *ChatHub                 // Hub for session chat messages

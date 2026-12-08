@@ -64,3 +64,11 @@ If another Codex process holds the native session, NexBox reports that it is bus
 The Claude Code, Codex, Kimi, and Antigravity adapters currently declare Chrome tool support. Sessions can use a NexBox-managed browser or connect to an external Chrome instance.
 
 Visible subagent events depend on the native protocol. Kimi and Antigravity use per-turn ACP processes, so background work that depends on a live process ends when the process closes.
+
+## Adding an Adapter
+
+Put the CLI adapter, its protocol types, tests and embedded assets in its own package under `server/agent/`. Implement `agent.Agent` and use its capability flags for features such as forking or interjection. Implement `agent.ModelCatalog` or `agent.SessionImporter` to expose model selection or CLI history import.
+
+Add the constructor and startup configuration to `server/agent/registry/registry.go`. The registry controls executable detection and picker order. The API discovers history import through the adapter interface and passes the supported backends to the frontend.
+
+Reusable ACP transport, diff and transcript helpers live under `server/agent/internal/`. Keep native protocol handling with its adapter so the shared API depends only on the agent interfaces. From `server/`, run `go test ./agent/...` for all adapter tests.

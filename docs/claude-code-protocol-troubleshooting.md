@@ -4,7 +4,7 @@ This guide is for adapter maintainers. After a Claude Code CLI upgrade, investig
 
 ## Adapter Design
 
-NexBox starts a Claude CLI subprocess for each turn and passes the native session ID when resuming. `server/agent/claude_cli.go` reads events, responds to interactive requests, and manages the subprocess through stream-json and the bidirectional control protocol. `claude_agent.go` maps these to interface events.
+NexBox starts a Claude CLI subprocess for each turn and passes the native session ID when resuming. `server/agent/claude/claude_cli.go` reads events, responds to interactive requests, and manages the subprocess through stream-json and the bidirectional control protocol. `server/agent/claude/claude_agent.go` maps these to interface events.
 
 A foreground `result` does not necessarily mean all work has finished. The adapter recognizes premature empty results, tracks background tasks, and closes input and waits for process exit only after confirming that the turn has ended.
 
@@ -58,7 +58,7 @@ After a normal turn ends, the adapter gives the process a bounded exit grace per
 
 ```bash
 cd server
-go test ./agent -run 'TestQuery|TestClaude'
+go test ./agent/claude -run 'TestQuery|TestClaude'
 ```
 
 Relevant tests are in `claude_cli_premature_result_test.go`, `claude_subagent_test.go`, and `claude_diff_test.go`. To verify a new CLI's behavior, capture raw events from a minimal request in a temporary working directory, then turn the relevant event sequence into repeatable test fixtures. Protocol regression tests must not depend on personal projects, production models, or fixed directories on a developer's machine.

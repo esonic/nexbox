@@ -5,7 +5,7 @@
 // `TaskUpdate`, `TaskList`, `TaskGet`. The full list state is therefore spread
 // across many calls and must be folded back together here.
 //
-// Crucial detail learned empirically (see server/agent/claude_agent.go): the
+// Crucial detail learned empirically (see server/agent/claude/claude_agent.go): the
 // frontend receives tool *inputs* as JSON but tool *outputs* as PLAIN TEXT, e.g.
 //   TaskCreate output:  "Task #1 created successfully: <subject>"   (id only here)
 //   TaskUpdate input:   {"taskId":"1","status":"in_progress"}

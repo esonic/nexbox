@@ -16,6 +16,14 @@ func TestImportSession_ClaudeEndToEnd(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
 	repo := t.TempDir()
 	s := newAgentGateServer(t)
+	agents := doRequest(t, s, http.MethodGet, "/api/available-agents", nil)
+	var available struct {
+		ImportAgents []string `json:"import_agents"`
+	}
+	if agents.Code != http.StatusOK || json.NewDecoder(agents.Body).Decode(&available) != nil ||
+		len(available.ImportAgents) != 2 || available.ImportAgents[0] != "claude" || available.ImportAgents[1] != "codex" {
+		t.Fatalf("available importers: status=%d agents=%v", agents.Code, available.ImportAgents)
+	}
 	user, err := s.Store.GetUserByUsername("tester")
 	if err != nil {
 		t.Fatal(err)

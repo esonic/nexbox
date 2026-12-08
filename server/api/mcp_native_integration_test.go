@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/esonic/nexbox/agent"
+	"github.com/esonic/nexbox/agent/kimi"
 	"github.com/esonic/nexbox/store"
 	"github.com/go-chi/chi/v5"
 )
@@ -182,7 +183,7 @@ func TestNativePiSendsPortableMCPToolNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "models.json"), append([]byte(`{"providers":`), append(providers, '}')...), 0600); err != nil {
 		t.Fatal(err)
 	}
-	extension, _ := filepath.Abs("../agent/pi_nexbox_extension.ts")
+	extension, _ := filepath.Abs("../agent/pi/pi_nexbox_extension.ts")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "pi", "--print", "--no-session", "--no-approve", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--offline", "--extension", extension, "--model", "local/mock", "Reply OK; do not invoke tools.")
@@ -318,7 +319,7 @@ capabilities = ["tool_use"]
 		if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 			t.Fatal(err)
 		}
-		backend := agent.NewKimiAgent()
+		backend := kimi.NewKimiAgent()
 		backend.Verbose = false
 		selectedModel := "mock"
 

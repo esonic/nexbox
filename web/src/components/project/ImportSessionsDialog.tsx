@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -12,11 +13,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import { agentLabel } from "@/lib/agents";
-import { sessionsApi } from "@/lib/api";
+import { serverApi, sessionsApi } from "@/lib/api";
 import type { ImportableSession, Project, Session } from "@/types";
-
-// Agents whose own CLI session store NexBox can read.
-const IMPORT_AGENTS = ["claude", "codex"] as const;
 
 interface ImportSessionsDialogProps {
   open: boolean;
@@ -26,7 +24,14 @@ interface ImportSessionsDialogProps {
 }
 
 export function ImportSessionsDialog({ open, onOpenChange, project, onImported }: ImportSessionsDialogProps) {
-  const [agent, setAgent] = useState<string>(IMPORT_AGENTS[0]);
+  const [preferredAgent, setPreferredAgent] = useState("");
+  const agentsQuery = useQuery({
+    queryKey: ["available-agents"],
+    queryFn: serverApi.availableAgents,
+    enabled: open,
+  });
+  const importAgents = agentsQuery.data?.import_agents ?? [];
+  const agent = importAgents.includes(preferredAgent) ? preferredAgent : importAgents[0] ?? "";
   const [items, setItems] = useState<ImportableSession[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
@@ -53,11 +58,11 @@ export function ImportSessionsDialog({ open, onOpenChange, project, onImported }
   }, []);
 
   useEffect(() => {
-    if (open && project) void load(project.id, agent);
+    if (open && project && agent) void load(project.id, agent);
   }, [open, project, agent, load]);
 
   const loadMore = async () => {
-    if (!project || items.length === 0) return;
+    if (!project || !agent || items.length === 0) return;
     setLoadingMore(true);
     try {
       const res = await sessionsApi.listImportable(project.id, agent, items[items.length - 1].updated_at);
@@ -85,7 +90,7 @@ export function ImportSessionsDialog({ open, onOpenChange, project, onImported }
   };
 
   const handleImport = async () => {
-    if (!project || selected.size === 0) return;
+    if (!project || !agent || selected.size === 0) return;
     setImporting(true);
     const imported: Session[] = [];
     const failed: string[] = [];
@@ -129,10 +134,10 @@ export function ImportSessionsDialog({ open, onOpenChange, project, onImported }
         </DialogHeader>
 
         <div className="flex gap-1">
-          {IMPORT_AGENTS.map((ag) => (
+          {importAgents.map((ag) => (
             <button
               key={ag}
-              onClick={() => setAgent(ag)}
+              onClick={() => setPreferredAgent(ag)}
               className={cn(
                 "px-3 py-1 rounded-md text-xs font-medium transition-colors",
                 agent === ag ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50",
@@ -144,12 +149,16 @@ export function ImportSessionsDialog({ open, onOpenChange, project, onImported }
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto rounded-md border">
-          {loading ? (
+          {loading || agentsQuery.isLoading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Scanning…
             </div>
-          ) : error ? (
-            <div className="px-3 py-6 text-sm text-destructive">{error}</div>
+          ) : error || agentsQuery.isError ? (
+            <div className="px-3 py-6 text-sm text-destructive">{error || String(agentsQuery.error)}</div>
+          ) : !agent ? (
+            <div className="px-3 py-10 text-center text-sm text-muted-foreground">
+              No registered agent supports importing CLI sessions.
+            </div>
           ) : items.length === 0 ? (
             <div className="px-3 py-10 text-center text-sm text-muted-foreground">
               No {agentLabel(agent)} sessions to import.

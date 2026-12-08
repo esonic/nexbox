@@ -127,7 +127,7 @@ func BuildDynamicContext(project *ProjectInfo, refTasks []TaskRef, refAssets []A
 // as the raw first character and can route it through its own slash-command
 // handler instead of treating the Nexbox context preamble as plain text.
 func BuildPrompt(staticContext, dynamicContext, message string, isNewSession bool, images []string) string {
-	if isSlashCommand(message) {
+	if IsSlashCommand(message) {
 		return message
 	}
 
@@ -173,11 +173,11 @@ func BuildInterjectPrompt(message string, images []string) string {
 	return sb.String()
 }
 
-// isSlashCommand reports whether the message is a bare slash command that
+// IsSlashCommand reports whether the message is a bare slash command that
 // should be forwarded to the agent CLI verbatim. It returns true when the
 // first non-whitespace character is '/' and the second character is a letter
 // (so absolute paths like "/home/..." are not misinterpreted).
-func isSlashCommand(message string) bool {
+func IsSlashCommand(message string) bool {
 	trimmed := strings.TrimLeft(message, " \t\r\n")
 	if len(trimmed) < 2 || trimmed[0] != '/' {
 		return false
@@ -185,4 +185,3 @@ func isSlashCommand(message string) bool {
 	c := trimmed[1]
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
-
