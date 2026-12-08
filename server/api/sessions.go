@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -412,10 +413,9 @@ type ForkSessionRequest struct {
 // inside the selected agent adapter.
 //
 // On success, the new session is fully populated in the Nexbox DB (with a
-// copy of the parent's messages up to the cut point) but its
-// `agent_session_id` is empty: the actual CLI fork happens lazily on the
-// first chat turn, when chat.go sees `forked_from_session_id != ""` and
-// passes the fork flags to the agent.
+// copy of the parent's messages up to the cut point). Backends that support
+// historical checkpoints create the native fork on the first chat turn.
+// Latest-only backends snapshot the idle parent immediately.
 func (s *Server) ForkSession(w http.ResponseWriter, r *http.Request) {
 	parentID := chi.URLParam(r, "sessionId")
 	var req ForkSessionRequest
@@ -480,7 +480,33 @@ func (s *Server) ForkSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "fork must be anchored on an assistant message")
 		return
 	}
-	if atMsg.Metadata.AgentCheckpoint == "" {
+	var nativeSessionID string
+	if backend.Capabilities().ForkLatestOnly {
+		forker, ok := backend.(agent.LatestSessionForker)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "fork is not supported by this agent")
+			return
+		}
+		if s.SessionManager != nil {
+			if !s.SessionManager.TrySetActive(parentID) {
+				writeError(w, http.StatusConflict, "wait for the current turn to finish before forking")
+				return
+			}
+			defer func() {
+				s.SessionManager.SetActive(parentID, false)
+				s.processNextQueued(parentID)
+			}()
+		}
+		nativeSessionID, err = s.forkLatestSession(r.Context(), forker, parentID, atMsg)
+		if errors.Is(err, agent.ErrForkSourceChanged) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "failed to fork session: "+err.Error())
+			return
+		}
+	} else if atMsg.Metadata.AgentCheckpoint == "" {
 		writeError(w, http.StatusBadRequest, "message has no fork checkpoint")
 		return
 	}
@@ -489,7 +515,7 @@ func (s *Server) ForkSession(w http.ResponseWriter, r *http.Request) {
 	// the new row: the fork was capability-gated against that backend, and an
 	// empty inherited column would let a later default-agent change hand this
 	// checkpoint to a different backend on the first turn.
-	newSess, err := s.Store.ForkSession(parentID, req.Name, atMsg.ID, atMsg.Metadata.AgentCheckpoint, resolvedAgent)
+	newSess, err := s.Store.ForkSession(parentID, req.Name, atMsg.ID, atMsg.Metadata.AgentCheckpoint, resolvedAgent, nativeSessionID)
 	if err != nil {
 		log.Printf("[sessions] Fork failed (parent=%s, atMsg=%s): %v", parentID, atMsg.ID, err)
 		writeError(w, http.StatusInternalServerError, "failed to fork session: "+err.Error())
@@ -504,6 +530,69 @@ func (s *Server) ForkSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusCreated, newSess)
+}
+
+func (s *Server) isLatestForkReply(parentID, messageID string) (bool, error) {
+	before := ""
+	for {
+		page, more, err := s.Store.ListMessagesPaginated(parentID, 20, before)
+		if err != nil {
+			return false, err
+		}
+		for i := len(page) - 1; i >= 0; i-- {
+			msg := page[i]
+			if msg.Role != "system" && !msg.Metadata.Interjected {
+				return msg.ID == messageID, nil
+			}
+		}
+		if !more || len(page) == 0 {
+			return false, nil
+		}
+		before = page[0].ID
+	}
+}
+
+func (s *Server) forkLatestSession(ctx context.Context, forker agent.LatestSessionForker, parentID string, anchor *ChatMessage) (string, error) {
+	latest, err := s.isLatestForkReply(parentID, anchor.ID)
+	if err != nil {
+		return "", err
+	}
+	if !latest {
+		return "", fmt.Errorf("%w: forks from earlier messages are not supported by this agent", agent.ErrForkSourceChanged)
+	}
+	parent, err := s.Store.GetSession(parentID)
+	if err != nil {
+		return "", err
+	}
+	if parent == nil || parent.DeletedAt != nil || parent.AgentSessionID == "" {
+		return "", fmt.Errorf("the parent has no active CLI conversation")
+	}
+	workDir := parent.WorktreePath
+	if workDir == "" {
+		project, err := s.getProjectWithLocalPath(parent.ProjectID)
+		if err != nil {
+			return "", err
+		}
+		if project == nil {
+			return "", fmt.Errorf("the parent project was not found")
+		}
+		workDir = project.GitRepoPath
+	}
+	var reply strings.Builder
+	for _, part := range anchor.Parts {
+		if part.Type == "text" {
+			reply.WriteString(part.Content)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	id, err := forker.ForkLatest(ctx, workDir, agent.ForkContext{
+		SessionID: parent.AgentSessionID, Checkpoint: anchor.Metadata.AgentCheckpoint,
+	}, reply.String())
+	if err == nil && (id == "" || id == parent.AgentSessionID) {
+		return "", fmt.Errorf("the agent did not return a distinct native session")
+	}
+	return id, err
 }
 
 // DeleteSession soft-deletes a session (moves to trash).

@@ -81,6 +81,36 @@ func TestAntigravityACP(t *testing.T) {
 	}
 }
 
+func TestAntigravityForkLatest(t *testing.T) {
+	for _, tc := range []struct {
+		name, checkpoint, scenario string
+		wantErr                    bool
+	}{
+		{"latest", agyForkCheckpointPrefix + "last", "", false},
+		{"legacy reply", "", "", false},
+		{"ambiguous legacy reply", "", "repeat", true},
+		{"same text from a different turn", agyForkCheckpointPrefix + "earlier", "", true},
+		{"parent advanced during clone", agyForkCheckpointPrefix + "last", "changed", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := fakeAntigravity(t)
+			t.Setenv("NEXBOX_AGY_TEST_FORK_CHANGE", tc.scenario)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			id, err := a.ForkLatest(ctx, t.TempDir(), agent.ForkContext{
+				SessionID: "native-parent", Checkpoint: tc.checkpoint,
+			}, "reply")
+			if tc.wantErr {
+				if !errors.Is(err, agent.ErrForkSourceChanged) || id != "" {
+					t.Fatalf("stale fork returned id=%q, err=%v", id, err)
+				}
+			} else if err != nil || id != "native-child" {
+				t.Fatalf("latest fork returned id=%q, err=%v", id, err)
+			}
+		})
+	}
+}
+
 func TestAntigravityACPCancel(t *testing.T) {
 	a := fakeAntigravity(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -246,7 +276,7 @@ func TestAntigravityACPChild(t *testing.T) {
 		switch msg.Method {
 		case "initialize":
 			reply["result"] = json.RawMessage(`{"protocolVersion":1,"agentCapabilities":{"loadSession":true,
-				"sessionCapabilities":{"resume":{},"close":{},"additionalDirectories":{}},
+				"sessionCapabilities":{"resume":{},"close":{},"fork":{},"additionalDirectories":{}},
 				"mcpCapabilities":{"http":true},"promptCapabilities":{"image":true}}}`)
 		case "session/new":
 			sessionID = "created"
@@ -254,6 +284,22 @@ func TestAntigravityACPChild(t *testing.T) {
 		case "session/resume":
 			reply["error"] = acp.WireError{Code: -32603, Message: "Failed to read session; retry, or load it with session/load"}
 		case "session/load":
+			if strings.Contains(string(msg.Params), `"sessionId":"native-`) {
+				var params map[string]interface{}
+				_ = json.Unmarshal(msg.Params, &params)
+				sessionID, _ = params["sessionId"].(string)
+				if os.Getenv("NEXBOX_AGY_TEST_FORK_CHANGE") == "repeat" {
+					emit(`{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"earlier prompt"}}`)
+					emit(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"reply"}}`)
+				}
+				emit(fmt.Sprintf(`{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":%q}}`, agyTurnMarker("last")+"ask"))
+				emit(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"reply"}}`)
+				if sessionID == "native-child" && os.Getenv("NEXBOX_AGY_TEST_FORK_CHANGE") == "changed" {
+					emit(`{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"external prompt"}}`)
+				}
+				reply["result"] = config()
+				break
+			}
 			if strings.Contains(string(msg.Params), `"sessionId":"missing"`) {
 				reply["error"] = acp.WireError{Code: -32002, Message: "Resource not found"}
 				break
@@ -272,6 +318,9 @@ func TestAntigravityACPChild(t *testing.T) {
 			}
 			sessionID = "saved"
 			emit(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"replayed answer"}}`)
+			reply["result"] = config()
+		case "session/fork":
+			sessionID = "native-child"
 			reply["result"] = config()
 		case "session/set_config_option":
 			var params map[string]string

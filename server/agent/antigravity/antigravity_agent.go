@@ -36,7 +36,7 @@ var _ agent.Agent = (*AntigravityAgent)(nil)
 var _ agent.ModelCatalog = (*AntigravityAgent)(nil)
 
 func (a *AntigravityAgent) Capabilities() agent.Capabilities {
-	return agent.Capabilities{ModelSwitchMode: agent.ModelSwitchCurrentSession, Interject: true, ChromeDevTools: true}
+	return agent.Capabilities{Fork: true, ForkLatestOnly: true, ModelSwitchMode: agent.ModelSwitchCurrentSession, Interject: true, ChromeDevTools: true}
 }
 
 type agyCapabilities struct {
@@ -44,6 +44,7 @@ type agyCapabilities struct {
 	Session     struct {
 		Resume                *struct{} `json:"resume"`
 		Close                 *struct{} `json:"close"`
+		Fork                  *struct{} `json:"fork"`
 		AdditionalDirectories *struct{} `json:"additionalDirectories"`
 	} `json:"sessionCapabilities"`
 	Prompt struct {
@@ -371,7 +372,7 @@ func prepareAgySkills(dirs map[string]string) (string, error) {
 
 func (a *AntigravityAgent) SendMessage(ctx context.Context, req agent.Request, cb agent.EventCallback) (agent.Result, error) {
 	if req.Fork != nil {
-		return agent.Result{}, fmt.Errorf("Antigravity does not support forking at a Nexbox message checkpoint")
+		return agent.Result{}, fmt.Errorf("Antigravity forks must be created from the latest completed reply")
 	}
 	cwd, err := filepath.Abs(req.WorkDir)
 	if err != nil {
@@ -382,6 +383,10 @@ func (a *AntigravityAgent) SendMessage(ctx context.Context, req agent.Request, c
 	}
 	if err := ctx.Err(); err != nil {
 		return agent.Result{}, err
+	}
+	checkpoint, marker := newAgyCheckpoint(req.Message)
+	if marker != "" {
+		req.DynamicContext = marker + req.DynamicContext
 	}
 	prompt, err := acp.PromptBlocks(req, req.SessionID == "")
 	if err != nil {
@@ -438,7 +443,7 @@ func (a *AntigravityAgent) SendMessage(ctx context.Context, req agent.Request, c
 	}})
 
 	turn.session.Store(&session.ID)
-	outcome, err := promptAgy(ctx, client, session.ID, prompt, req.RegisterInterject)
+	outcome, err := promptAgy(ctx, client, session.ID, prompt, marker, req.RegisterInterject)
 	turn.session.Store(nil)
 	if err != nil {
 		return result, agyRPCError(err, client)
@@ -459,6 +464,7 @@ func (a *AntigravityAgent) SendMessage(ctx context.Context, req agent.Request, c
 	default:
 		return result, fmt.Errorf("Antigravity returned an unexpected stop reason %q", outcome.StopReason)
 	}
+	result.Checkpoint = checkpoint
 	cb(agent.StreamEvent{Type: agent.EventDone, SessionID: result.SessionID, Metadata: result.Metadata})
 	return result, nil
 }
@@ -519,7 +525,7 @@ type agyPromptCall struct {
 	err    error
 }
 
-func promptAgy(ctx context.Context, client *acp.Client, id string, prompt []interface{}, register func(func(string) error)) (agyPromptResult, error) {
+func promptAgy(ctx context.Context, client *acp.Client, id string, prompt []interface{}, marker string, register func(func(string) error)) (agyPromptResult, error) {
 	if err := ctx.Err(); err != nil {
 		return agyPromptResult{}, err
 	}
@@ -588,7 +594,7 @@ func promptAgy(ctx context.Context, client *acp.Client, id string, prompt []inte
 			}
 			// agy steers by superseding the active session/prompt RPC with
 			// another prompt. The replacement owns the terminal response.
-			next := start([]interface{}{map[string]string{"type": "text", "text": request.content}})
+			next := start([]interface{}{map[string]string{"type": "text", "text": marker + request.content}})
 			select {
 			case <-next.sent:
 				active = next

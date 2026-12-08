@@ -14,7 +14,14 @@ import { cn } from "@/lib/utils";
 import { isSystemNotice } from "@/lib/systemNotice";
 import type { Session, Project, ChatMessage as ChatMessageType } from "@/types";
 
-const MessageFooter = memo(function MessageFooter({ message, canFork }: { message: ChatMessageType; canFork: boolean }) {
+const MessageFooter = memo(function MessageFooter({
+  message, canFork, forkLatestOnly, forkUnavailableReason,
+}: {
+  message: ChatMessageType;
+  canFork: boolean;
+  forkLatestOnly?: boolean;
+  forkUnavailableReason?: string;
+}) {
   // Suggestions are rendered as chips and should not be included when copying.
   const plainText = useMemo(() => stripAllNextActions(extractPlainText(message.parts)), [message.parts]);
 
@@ -71,7 +78,12 @@ const MessageFooter = memo(function MessageFooter({ message, canFork }: { messag
       <div className="ml-auto flex items-center gap-1.5 opacity-0 group-hover/msg:opacity-100 transition-opacity shrink-0">
         {timestamp && <span className="tabular-nums">{timestamp}</span>}
         {plainText && <CopyButton text={plainText} />}
-        <ForkButton message={message} supported={canFork} />
+        <ForkButton
+          message={message}
+          supported={canFork}
+          latestOnly={forkLatestOnly}
+          unavailableReason={forkUnavailableReason}
+        />
       </div>
     </div>
   );
@@ -134,6 +146,16 @@ export function ChatPanel({ session, project, worktree, onMessageSent }: ChatPan
     clearPickedComments,
     loadMoreMessages,
   } = useChatSession({ session });
+
+  const latestForkReply = useMemo(() => {
+    if (!capabilities.fork_latest_only) return undefined;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message.role === "system" || message.metadata?.interjected) continue;
+      return message.role === "assistant" ? message.id : undefined;
+    }
+    return undefined;
+  }, [capabilities.fork_latest_only, messages]);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "instant") => {
     messagesEndRef.current?.scrollIntoView({ behavior });
@@ -340,7 +362,16 @@ export function ChatPanel({ session, project, worktree, onMessageSent }: ChatPan
                   <ErrorBoundary key={msg.id}>
                     <div className="group/msg">
                       <ChatMessage message={msg} isLatest={index === messages.length - 1} latestMessageId={messages[messages.length - 1]?.id} />
-                      <MessageFooter message={msg} canFork={capabilities.fork} />
+                      <MessageFooter
+                        message={msg}
+                        canFork={capabilities.fork}
+                        forkLatestOnly={capabilities.fork_latest_only}
+                        forkUnavailableReason={capabilities.fork_latest_only
+                          ? latestForkReply !== msg.id
+                            ? "This agent can only fork from its latest completed reply."
+                            : isStreaming ? "Wait for the current turn to finish before forking." : undefined
+                          : undefined}
+                      />
                     </div>
                   </ErrorBoundary>
                 ))}

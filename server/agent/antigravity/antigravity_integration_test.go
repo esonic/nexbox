@@ -73,7 +73,16 @@ func TestAntigravityIntegration(t *testing.T) {
 		t.Fatal("MCP tool start or result was not streamed")
 	}
 
-	req.SessionID = result.SessionID
+	parentID := result.SessionID
+	req.SessionID, err = a.ForkLatest(ctx, req.WorkDir, agent.ForkContext{
+		SessionID: parentID, Checkpoint: result.Checkpoint,
+	}, first.Text())
+	if err != nil {
+		t.Fatalf("fork latest reply: %v", err)
+	}
+	if req.SessionID == parentID {
+		t.Fatal("fork reused the parent session ID")
+	}
 	req.Message = "Repeat the number you just answered with. Reply with just the number. Do not use tools."
 	second := &testutil.Recorder{}
 	result, err = a.SendMessage(ctx, req, second.Callback)
@@ -83,7 +92,7 @@ func TestAntigravityIntegration(t *testing.T) {
 	if result.SessionID != req.SessionID || strings.TrimSpace(second.Text()) != "4817" {
 		t.Fatalf("resumed turn: session=%q text=%q", result.SessionID, second.Text())
 	}
-	t.Log("verified model discovery, thinking selection, HTTP MCP with headers, tool events, and continuation across subprocesses")
+	t.Log("verified model discovery, HTTP MCP, and continuation of an independent native fork")
 }
 
 // Run explicitly to check full access and native steering with two short prompts.

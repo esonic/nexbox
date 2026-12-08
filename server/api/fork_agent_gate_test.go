@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/esonic/nexbox/agent"
@@ -17,6 +19,22 @@ import (
 )
 
 type modelCatalogTestAgent struct{}
+
+type latestForkTestAgent struct {
+	fork func(string, agent.ForkContext, string) (string, error)
+}
+
+func (a latestForkTestAgent) Capabilities() agent.Capabilities {
+	return agent.Capabilities{Fork: true, ForkLatestOnly: true}
+}
+
+func (a latestForkTestAgent) SendMessage(context.Context, agent.Request, agent.EventCallback) (agent.Result, error) {
+	return agent.Result{}, nil
+}
+
+func (a latestForkTestAgent) ForkLatest(_ context.Context, dir string, source agent.ForkContext, reply string) (string, error) {
+	return a.fork(dir, source, reply)
+}
 
 func (modelCatalogTestAgent) Capabilities() agent.Capabilities { return agent.Capabilities{} }
 func (modelCatalogTestAgent) SendMessage(context.Context, agent.Request, agent.EventCallback) (agent.Result, error) {
@@ -93,6 +111,69 @@ func TestForkSession_UsesMessageIDAndOpaqueCheckpoint(t *testing.T) {
 	}
 	if forked.ForkedFromMessageID != message.ID || forked.ForkedAtAgentCheckpoint != "opaque-turn-2" {
 		t.Fatalf("unexpected fork lineage: %+v", forked)
+	}
+}
+
+func TestForkSession_LatestOnlyTakesNativeSnapshot(t *testing.T) {
+	s := newAgentGateServer(t)
+	s.SessionManager = agent.NewSessionManager()
+	parent, err := s.Store.CreateSession(store.CreateSessionRequest{Name: "source", Agent: "latest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.UpdateSessionAgentID(parent.ID, "native-parent"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := s.Store.UpdateSessionWorktree(parent.ID, "worktree", dir); err != nil {
+		t.Fatal(err)
+	}
+	add := func(role, text string, meta store.MessageMetadata) string {
+		t.Helper()
+		msg, err := s.Store.CreateMessage(parent.ID, role, []store.MessagePart{{Type: "text", Content: text}}, meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return msg.ID
+	}
+	old := add("assistant", "older", store.MessageMetadata{AgentCheckpoint: "old"})
+	latest := add("assistant", "latest reply", store.MessageMetadata{AgentCheckpoint: "checkpoint"})
+	add("user", "a late interjection in the same turn", store.MessageMetadata{Interjected: true})
+	calls := 0
+	s.Agents["latest"] = latestForkTestAgent{fork: func(workDir string, source agent.ForkContext, reply string) (string, error) {
+		calls++
+		if !s.SessionManager.IsActive(parent.ID) || workDir != dir || source.SessionID != "native-parent" ||
+			source.Checkpoint != "checkpoint" || reply != "latest reply" {
+			t.Errorf("native fork inputs: %q, %+v, %q", workDir, source, reply)
+		}
+		return "native-child", nil
+	}}
+	post := func(id string) *httptest.ResponseRecorder {
+		return doRequest(t, s, http.MethodPost, "/api/sessions/"+parent.ID+"/fork", map[string]string{"message_id": id})
+	}
+	if rr := post(old); rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "earlier messages") {
+		t.Fatalf("earlier reply: %d %s", rr.Code, rr.Body)
+	}
+	s.SessionManager.SetActive(parent.ID, true)
+	if rr := post(latest); rr.Code != http.StatusConflict {
+		t.Fatalf("busy parent: %d %s", rr.Code, rr.Body)
+	}
+	s.SessionManager.SetActive(parent.ID, false)
+	rr := post(latest)
+	if rr.Code != http.StatusCreated || calls != 1 {
+		t.Fatalf("latest reply: %d %s, native calls=%d", rr.Code, rr.Body, calls)
+	}
+	var child store.Session
+	if err := json.NewDecoder(rr.Body).Decode(&child); err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := s.Store.GetSession(child.ID)
+	if err != nil || persisted == nil || persisted.AgentSessionID != "native-child" || persisted.ForkedFromMessageID != latest {
+		t.Fatalf("persisted child: %+v, err=%v", persisted, err)
+	}
+	messages, err := s.Store.ListMessages(child.ID)
+	if err != nil || len(messages) != 3 || !messages[2].Metadata.Interjected {
+		t.Fatalf("copied transcript: %+v, err=%v", messages, err)
 	}
 }
 

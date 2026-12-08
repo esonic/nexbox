@@ -662,10 +662,16 @@ export function CopyButton({ text, className }: { text: string; className?: stri
 }
 
 // ForkButton lets the user create a new session branched from a specific
-// assistant message. Renders nothing when fork is not applicable (user
-// message, still streaming, unsupported backend, or no durable backend
-// anchor to identify the cut point).
-export function ForkButton({ message, supported }: { message: ChatMessageType; supported: boolean }) {
+// assistant message. Latest-only backends explain the restriction when an
+// earlier reply is selected.
+export function ForkButton({
+  message, supported, latestOnly, unavailableReason,
+}: {
+  message: ChatMessageType;
+  supported: boolean;
+  latestOnly?: boolean;
+  unavailableReason?: string;
+}) {
   const currentSession = useAppStore((s) => s.currentSession);
   const sessions = useAppStore((s) => s.sessions);
   const setSessions = useAppStore((s) => s.setSessions);
@@ -677,13 +683,16 @@ export function ForkButton({ message, supported }: { message: ChatMessageType; s
     supported &&
     message.role === "assistant" &&
     !message.isStreaming &&
-    hasForkAnchor;
+    (hasForkAnchor || latestOnly);
 
   const onClick = useCallback(async () => {
     if (busy || !currentSession) return;
+    if (unavailableReason) {
+      toast.info(unavailableReason);
+      return;
+    }
     setBusy(true);
     try {
-      if (!hasForkAnchor) return;
       // serverId is the durable DB row id learned at turn end; fall back to id
       // for messages loaded straight from the API (where id already is it).
       const newSess = await sessionsApi.fork(currentSession.id, message.serverId ?? message.id);
@@ -697,7 +706,7 @@ export function ForkButton({ message, supported }: { message: ChatMessageType; s
     } finally {
       setBusy(false);
     }
-  }, [busy, currentSession, hasForkAnchor, message.serverId, message.id, sessions, setSessions, setActiveSessionId]);
+  }, [busy, currentSession, unavailableReason, message.serverId, message.id, sessions, setSessions, setActiveSessionId]);
 
   if (!canFork) return null;
 
@@ -706,7 +715,7 @@ export function ForkButton({ message, supported }: { message: ChatMessageType; s
       onClick={onClick}
       disabled={busy}
       className="p-1 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-      title="Fork conversation from this point"
+      title={unavailableReason ?? "Fork conversation from this point"}
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitFork className="h-3.5 w-3.5" />}
     </button>

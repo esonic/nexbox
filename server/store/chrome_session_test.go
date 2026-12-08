@@ -25,7 +25,7 @@ func TestSessionChromeBrowserURLPersistsAndForks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fork, err := s.ForkSession(session.ID, "fork", msg.ID, "", "")
+	fork, err := s.ForkSession(session.ID, "fork", msg.ID, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

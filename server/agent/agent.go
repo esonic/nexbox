@@ -10,6 +10,9 @@ import (
 // session. Callers should clear AgentSessionID and retry as a new session.
 var ErrSessionExpired = errors.New("agent session expired or not found")
 
+// ErrForkSourceChanged means the native session no longer matches the selected reply.
+var ErrForkSourceChanged = errors.New("the conversation has changed; fork from its latest completed reply")
+
 // ErrInterjectOutcomeUnknown is returned by an interject injector when the
 // message may have reached the running turn but delivery could not be
 // confirmed (e.g. a timeout after the request was already written). Callers
@@ -34,6 +37,8 @@ type Agent interface {
 type Capabilities struct {
 	Fork      bool `json:"fork"`
 	Interject bool `json:"interject"`
+	// ForkLatestOnly limits forks to the latest completed reply.
+	ForkLatestOnly bool `json:"fork_latest_only,omitempty"`
 	// ChromeDevTools reports whether the backend can attach the per-session
 	// Chrome DevTools MCP server (the chrome_devtools E2E testing feature).
 	ChromeDevTools bool `json:"chrome_devtools"`
@@ -68,6 +73,12 @@ type ModelCatalog interface {
 type ForkContext struct {
 	SessionID  string
 	Checkpoint string
+}
+
+// LatestSessionForker takes a native snapshot while the source is still idle.
+// Its returned ID lets the child resume independently on its first turn.
+type LatestSessionForker interface {
+	ForkLatest(ctx context.Context, workDir string, source ForkContext, replyText string) (string, error)
 }
 
 // MCPServerEntry describes an extra MCP server to inject into the agent runtime.

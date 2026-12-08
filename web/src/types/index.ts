@@ -315,6 +315,7 @@ export interface MessageMetadata {
 
 export interface AgentCapabilities {
   fork: boolean;
+  fork_latest_only?: boolean;
   interject: boolean;
   // Whether the backend supports the chrome_devtools E2E testing feature.
   // Gated server-side; exposed for future UI gating.

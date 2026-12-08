@@ -107,8 +107,9 @@ type SessionStore interface {
 	// checkpoint is opaque to the store and interpreted only by the agent.
 	// agent is the caller-resolved backend name stamped on the new row (the
 	// fork was capability-gated against it); empty inherits the parent's.
-	// The fork shares its parent's worktree mode and working directory.
-	ForkSession(parentID, name, atMessageID, checkpoint, agent string) (*Session, error)
+	// The fork shares its parent's worktree. A nonempty nativeSessionID
+	// indicates a full native snapshot, so the full transcript is copied.
+	ForkSession(parentID, name, atMessageID, checkpoint, agent, nativeSessionID string) (*Session, error)
 	// ImportSession creates a session and its full message history in one
 	// transaction. Timestamps come from the request; the session's creation and
 	// last-activity times are the first and last message times.

@@ -46,7 +46,7 @@ func TestForkSession_HappyPath(t *testing.T) {
 	}
 
 	// Fork at the FIRST assistant message — only u1 + a1 should be copied.
-	forked, err := s.ForkSession(parent.ID, "", mA1.ID, "checkpoint-a1", "")
+	forked, err := s.ForkSession(parent.ID, "", mA1.ID, "checkpoint-a1", "", "")
 	if err != nil {
 		t.Fatalf("ForkSession: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestForkSession_AtLastMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	forked, err := s.ForkSession(parent.ID, "named", a.ID, "checkpoint", "")
+	forked, err := s.ForkSession(parent.ID, "named", a.ID, "checkpoint", "", "")
 	if err != nil {
 		t.Fatalf("ForkSession: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestForkSession_PersistsOpaqueCheckpoint(t *testing.T) {
 		t.Fatalf("CreateMessage: %v", err)
 	}
 
-	forked, err := s.ForkSession(parent.ID, "", message.ID, "opaque-turn-2", "codex")
+	forked, err := s.ForkSession(parent.ID, "", message.ID, "opaque-turn-2", "codex", "")
 	if err != nil {
 		t.Fatalf("ForkSession: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestForkSession_StampsResolvedAgent(t *testing.T) {
 		t.Fatalf("CreateMessage: %v", err)
 	}
 
-	forked, err := s.ForkSession(parent.ID, "", message.ID, "cp", "codex")
+	forked, err := s.ForkSession(parent.ID, "", message.ID, "cp", "codex", "")
 	if err != nil {
 		t.Fatalf("ForkSession: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestForkSession_RejectsBadInput(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.ForkSession(tc.parent, "", tc.atMsg, tc.checkpoint, "")
+			_, err := s.ForkSession(tc.parent, "", tc.atMsg, tc.checkpoint, "", "")
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tc.wantErrIn)
 			}

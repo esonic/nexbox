@@ -495,7 +495,7 @@ func (s *SQLiteStore) UpdateSession(id string, req UpdateSessionRequest) (*Sessi
 // UI renders the forked prefix immediately and the parent is left untouched.
 //
 // Returns the newly created Session.
-func (s *SQLiteStore) ForkSession(parentID, name, atMessageID, checkpoint, agent string) (*Session, error) {
+func (s *SQLiteStore) ForkSession(parentID, name, atMessageID, checkpoint, agent, nativeSessionID string) (*Session, error) {
 	if parentID == "" || atMessageID == "" {
 		return nil, fmt.Errorf("ForkSession: parentID and atMessageID required")
 	}
@@ -544,6 +544,7 @@ func (s *SQLiteStore) ForkSession(parentID, name, atMessageID, checkpoint, agent
 		Name:                    name,
 		ProjectID:               parent.ProjectID,
 		Agent:                   agent,
+		AgentSessionID:          nativeSessionID,
 		Model:                   parent.Model,
 		Effort:                  parent.Effort,
 		ChromeBrowserURL:        parent.ChromeBrowserURL,
@@ -573,9 +574,9 @@ func (s *SQLiteStore) ForkSession(parentID, name, atMessageID, checkpoint, agent
 			 worktree_mode, worktree_path,
 			 forked_from_session_id, forked_from_message_id, forked_at_agent_checkpoint,
 			 created_by, created_at, updated_at, last_active_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, '', '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		newSess.ID, newSess.NamespaceID, newSess.Name, newSess.ProjectID, newSess.Agent,
-		newSess.Model, newSess.Effort,
+		newSess.Model, newSess.Effort, newSess.AgentSessionID,
 		newSess.Features, newSess.ChromeBrowserURL,
 		newSess.WorktreeMode, newSess.WorktreePath,
 		newSess.ForkedFromSessionID, newSess.ForkedFromMessageID, newSess.ForkedAtAgentCheckpoint,
@@ -616,7 +617,9 @@ func (s *SQLiteStore) ForkSession(parentID, name, atMessageID, checkpoint, agent
 		toCopy = append(toCopy, rc)
 		if id == atMessageID {
 			foundCut = true
-			break
+			if nativeSessionID == "" {
+				break
+			}
 		}
 	}
 	rows.Close()

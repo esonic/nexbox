@@ -9,7 +9,7 @@ NexBox invokes agent CLIs on the machine where it runs. It does not include a mo
 | Claude Code | `claude` | SDK control / stream-json | Supported | Supported | Supported |
 | Codex | `codex` | app-server JSON-RPC | Supported | Supported | Supported |
 | Pi | `pi` | RPC + NexBox extension | Supported | Supported | Supported |
-| Antigravity | `agy` | ACP v1 stdio | Supported | Native whole-session clone only, not exposed in NexBox | Supported |
+| Antigravity | `agy` | ACP v1 stdio | Supported | Latest completed reply only | Supported |
 | Kimi Code | `kimi` | ACP stdio | Supported | Latest completed turn only | Queued |
 | ZeroClaw | `zeroclaw` | ACP stdio | New sessions only | Not supported | Queued |
 | Crush | `crush` | Native HTTP / SSE | Supported | Not supported | Queued |
@@ -47,7 +47,7 @@ Native CLI environment variables follow each CLI's own rules. Manage authenticat
 
 NexBox session IDs differ from native agent session IDs. Adapters store native continuation identifiers and, where supported, checkpoints for completed responses.
 
-Antigravity CLI 1.5.23 and later provide `session/fork` for cloning the entire native conversation. NexBox's Fork action requires a selected message checkpoint, and Antigravity's method does not accept one.
+Antigravity CLI 1.5.23 and later can fork from the latest completed reply. NexBox checks the native conversation against that reply and creates the native fork immediately. The parent can then continue independently. Antigravity's native fork copies the whole conversation, so earlier replies cannot be forked. Replies recorded before NexBox stored Antigravity checkpoints must match a unique reply in the native history.
 
 Forking copies conversation history up to the selected response, but inherits the parent session's **current** working directory, including uncommitted and untracked files. It does not roll back files or create another branch or worktree. Subsequent conversations are independent, while file changes remain visible to both sessions.
 
